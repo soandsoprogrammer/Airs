@@ -29,12 +29,13 @@ impl Drop for ProfileLease {
 }
 impl Store {
     pub fn default_root() -> Result<PathBuf> {
-        Ok(
-            directories::ProjectDirs::from("com", "RustSocialPublisher", "SocialPublisher")
-                .ok_or_else(|| anyhow::anyhow!("无法定位用户数据目录"))?
-                .data_local_dir()
-                .into(),
-        )
+        let base = directories::BaseDirs::new()
+            .ok_or_else(|| anyhow::anyhow!("无法定位用户数据目录"))?;
+        Ok(base.data_local_dir().join("Airs"))
+    }
+    pub fn legacy_default_root() -> Option<PathBuf> {
+        directories::ProjectDirs::from("com", "RustSocialPublisher", "SocialPublisher")
+            .map(|d| d.data_local_dir().into())
     }
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
         fs::create_dir_all(root.as_ref())?;

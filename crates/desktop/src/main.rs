@@ -2651,6 +2651,53 @@ impl Render for Publisher {
             .child(workspace)
     }
 }
+fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if name.to_string_lossy().ends_with(".lock") {
+            continue;
+        }
+        let target = dst.join(name);
+        if entry.file_type()?.is_dir() {
+            copy_dir_all(&entry.path(), &target)?;
+        } else if entry.file_type()?.is_file() {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+fn migrate_legacy_root_if_needed(target: &std::path::Path) {
+    if target.join("publisher.sqlite3").exists() {
+        return;
+    }
+    let Some(legacy) = Store::legacy_default_root() else {
+        return;
+    };
+    let legacy_db = legacy.join("publisher.sqlite3");
+    let Ok(meta) = std::fs::metadata(&legacy_db) else {
+        return;
+    };
+    if meta.len() == 0 {
+        return;
+    }
+    if std::fs::create_dir_all(target).is_err() {
+        return;
+    }
+    for file in ["publisher.sqlite3", "publisher.sqlite3-wal", "publisher.sqlite3-shm"] {
+        let src = legacy.join(file);
+        if src.is_file() {
+            let _ = std::fs::copy(&src, target.join(file));
+        }
+    }
+    let legacy_profiles = legacy.join("profiles");
+    if legacy_profiles.is_dir() {
+        let _ = copy_dir_all(&legacy_profiles, &target.join("profiles"));
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     #[cfg(target_os = "macos")]
     if std::env::args().any(|a| a == "--print-webkit-host-path") {
@@ -2660,10 +2707,14 @@ fn main() -> anyhow::Result<()> {
     if std::env::args().any(|a| a == "--browser-smoke") {
         return browser_smoke();
     }
-    let root = std::env::var_os("PUBLISHER_DATA_DIR")
-        .map(std::path::PathBuf::from)
-        .map(Ok)
-        .unwrap_or_else(Store::default_root)?;
+    let root = match std::env::var_os("PUBLISHER_DATA_DIR") {
+        Some(dir) => std::path::PathBuf::from(dir),
+        None => {
+            let root = Store::default_root()?;
+            migrate_legacy_root_if_needed(&root);
+            root
+        }
+    };
     let store = Store::open(root)?;
     let _instance = store.lease("application")?;
     store.recover()?;

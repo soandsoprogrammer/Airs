@@ -1,0 +1,45 @@
+name: Build Airs for macOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - macos-webkit-preview
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  macos-arm64:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show Rust toolchain
+        run: |
+          rustc --version
+          cargo --version
+
+      - name: Run macOS tests
+        run: cargo test --locked --release --workspace
+
+      - name: Package Airs.app
+        run: ./scripts/package-macos.sh release
+
+      - name: Archive Airs.app
+        run: |
+          mkdir -p dist
+          ditto -c -k --keepParent target/package/Airs.app dist/Airs-macos-arm64.zip
+
+      - name: Upload macOS package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Airs-macos-arm64
+          path: dist/Airs-macos-arm64.zip
+          if-no-files-found: error

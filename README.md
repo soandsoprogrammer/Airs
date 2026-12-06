@@ -53,7 +53,7 @@ cargo run --locked -p social-publisher
 
 macOS 15 及以上使用系统 WKWebView，不需要安装 Chrome。后台 WebKit 组件随 Airs 应用一起打包，主界面仍使用原生 Rust/GPUI Kit。升级后现有账号需要重新登录，账号名称、备注、素材和任务记录继续保留。Windows 仍在设置中指定 Chrome 可执行路径；开发时也可用 `PUBLISHER_CHROME` 提供默认值。
 
-默认数据目录：`~/Library/Application Support/com.RustSocialPublisher.SocialPublisher`。开发测试可通过 `PUBLISHER_DATA_DIR` 使用独立目录。
+默认数据目录：`~/Library/Application Support/Airs`。开发测试可通过 `PUBLISHER_DATA_DIR` 使用独立目录。
 
 每个账号的浏览器 profile 由随机账号 ID 对应，禁止使用日常 Chrome 默认 profile。数据库只保存账号元信息和任务记录，不导出 Cookie；浏览器 profile 自身仍可能含敏感会话数据，未宣称已加密。数据不写入安装目录或 Git。
 
