@@ -61,7 +61,7 @@
       if (!rendered(dialog) || dialog.closest('[aria-hidden="true"]')) continue;
       const title = dialog.innerText || '';
       const isEditor = (dialog.querySelector('[class*="steps-"], [class*="single-title-"]') &&
-          /设置竖封面|设置横封面/.test(title) && /上传封面/.test(title)) ||
+          /设置竖封面|设置横封面/.test(title)) ||
         (dialog.querySelector('[class*="coverSelect-"]') && /上传封面/.test(title));
       const isSuggestion = dialog.querySelector(suggestionSelector) &&
         /设置横封面.{0,10}更多流量/.test(title);
@@ -309,36 +309,35 @@
   // change the canvas. Use the platform's explicit independent edit action
   // before attempting a separate landscape upload.
   const linkedControls = orientation === 'landscape'
-    ? [...new Set(find(document, 'a, button, [role="button"], span, div')
+    ? [...new Set(find(modal, 'a, button, [role="button"], span, div')
       .filter(node => label(node) === '独立编辑' &&
         ![...node.children].some(child => visible(child) && label(child) === '独立编辑'))
       .map(node => node.closest('a, button, [role="button"]') ?? node)
       .filter(node => {
-        for (let parent = node.parentElement, depth = 0; parent && parent !== modal && depth < 5;
-             parent = parent.parentElement, depth++) {
-          if (/已基于竖封面为你生成横封面/.test(parent.innerText || '') &&
-              /独立编辑/.test(parent.innerText || '')) {
-            const r = node.getBoundingClientRect();
-            const m = modal.getBoundingClientRect();
-            return r.left >= m.left && r.right <= m.right && r.top >= m.top && r.bottom <= m.bottom;
-          }
-        }
-        return false;
+        const r = node.getBoundingClientRect();
+        const m = modal.getBoundingClientRect();
+        return r.left >= m.left && r.right <= m.right && r.top >= m.top && r.bottom <= m.bottom;
       }))] : [];
   if (linkedControls.length) {
     if (action === 'upload-pane') return point(one(linkedControls));
     if (action === 'input') return null;
   }
   const compactAreas = find(modal, '[class*="upload-tips-"]').filter((node) =>
-    hasClass(node, 'upload-tips-') && label(node) === '上传封面').map((node) => node.parentElement);
+    hasClass(node, 'upload-tips-') && /^(?:上传封面|上传横封面|重新上传|更换封面)$/.test(label(node)))
+    .map((node) => node.parentElement);
   const dragAreas = find(selectPane ?? modal, '.semi-upload:has(.semi-upload-drag-area-main-text)')
     .filter((area) => !/生成参考图|AI参考图/.test(area.innerText));
-  const uploaders = [...new Set([
+  const primaryUploaders = [...new Set([
     ...dragAreas,
     ...compactAreas.flatMap((area) => [...area.querySelectorAll('.semi-upload')]
       .filter((node) => rendered(node) && (hasClass(node, 'upload-') ||
         (area.contains(node.parentElement) && hasClass(node.parentElement, 'upload-'))))),
   ])];
+  const fallbackUploaders = primaryUploaders.length ? [] : find(selectPane ?? modal, '.semi-upload')
+    .filter((area) => !/生成参考图|AI参考图/.test(area.innerText || '') &&
+      !area.closest('[class*="recommendCover"], [class*="recommend-cover"], [class*="reference"]') &&
+      [...area.querySelectorAll('input[type="file"].semi-upload-hidden-input:not([disabled])')].length === 1);
+  const uploaders = primaryUploaders.length ? primaryUploaders : fallbackUploaders;
   const dragArea = one(uploaders);
   const fileInput = dragArea && available(dragArea) ? one([...dragArea.querySelectorAll(
     'input[type="file"].semi-upload-hidden-input:not([disabled])'
@@ -350,11 +349,15 @@
   if (action === 'upload-pane') {
     if (fileInput) return { status: 'active' };
     if (uploaders.length > 1) return rejected('multipleUploaders');
-    if (!selectPane) return waiting();
+    const uploadLabels = ['上传封面', '本地上传', '重新上传', '更换封面'];
+    if (!selectPane) {
+      return point(one(exactControls(modal, uploadLabels)
+        .filter((node) => !node.closest('[class*="recommendCover"], [class*="recommend-cover"], [class*="reference"]'))));
+    }
     const tabItems = find(selectPane, '[class*="tabItem-"]')
       .filter((node) => hasClass(node, 'tabItem-'));
-    return point(one(tabItems.length ? tabItems.filter((node) => label(node) === '上传封面')
-      : exactControls(selectPane, ['上传封面'])));
+    const matchingTabs = tabItems.filter((node) => uploadLabels.includes(label(node)));
+    return point(one(matchingTabs.length ? matchingTabs : exactControls(selectPane, uploadLabels)));
   }
 
   // Limit evidence to the upload widget and the selected cover preview. The
